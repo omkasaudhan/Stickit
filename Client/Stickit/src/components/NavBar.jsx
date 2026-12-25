@@ -1,5 +1,5 @@
-import { Kanban, LogOut } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { CheckSquare, FolderKanban, Kanban, LogOut } from 'lucide-react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import Avatar from './Avatar';
@@ -15,10 +15,17 @@ export default function NavBar() {
     navigate('/login');
   }
 
+  const navClass = ({ isActive }) =>
+    `inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition ${
+      isActive
+        ? 'bg-indigo-50 text-indigo-700'
+        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+    }`;
+
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4 sm:gap-6">
           <Link
             to="/"
             className="flex items-center gap-2 text-lg font-bold tracking-tight text-slate-900"
@@ -29,12 +36,16 @@ export default function NavBar() {
             Stickit
           </Link>
 
-          <Link
-            to="/"
-            className="hidden text-sm font-medium text-slate-600 transition hover:text-slate-900 sm:inline-block"
-          >
-            Projects
-          </Link>
+          <nav className="flex items-center gap-1">
+            <NavLink to="/" end className={navClass}>
+              <FolderKanban className="h-4 w-4" />
+              <span className="hidden sm:inline">Projects</span>
+            </NavLink>
+            <NavLink to="/my-tasks" className={navClass}>
+              <CheckSquare className="h-4 w-4" />
+              <span className="hidden sm:inline">My Tasks</span>
+            </NavLink>
+          </nav>
         </div>
 
         <div className="flex items-center gap-3">
@@ -57,10 +68,16 @@ export default function NavBar() {
           <NotificationBell />
 
           <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
-            <Avatar user={user} size="sm" />
-            <span className="hidden text-sm font-medium text-slate-700 md:inline">
-              {user?.name}
-            </span>
+            <Link
+              to="/profile"
+              title="Profile & Security"
+              className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition hover:bg-slate-100"
+            >
+              <Avatar user={user} size="sm" />
+              <span className="hidden text-sm font-medium text-slate-700 md:inline">
+                {user?.name}
+              </span>
+            </Link>
             <button
               type="button"
               onClick={handleLogout}

@@ -44,6 +44,25 @@ const defaultColumns = () => [
   { title: 'Done', position: 3 },
 ];
 
+const labelColorSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 30,
+    },
+    color: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 20,
+      default: '#4f46e5',
+    },
+  },
+  { _id: false }
+);
+
 const projectSchema = new mongoose.Schema(
   {
     title: {
@@ -76,6 +95,10 @@ const projectSchema = new mongoose.Schema(
     columns: {
       type: [columnSchema],
       default: defaultColumns,
+    },
+    labelPalette: {
+      type: [labelColorSchema],
+      default: [],
     },
   },
   {

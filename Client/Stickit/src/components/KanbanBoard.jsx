@@ -10,31 +10,54 @@ import {
 } from '@dnd-kit/core';
 import {
   SortableContext,
+  arrayMove,
+  horizontalListSortingStrategy,
   sortableKeyboardCoordinates,
+  useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { CSS } from '@dnd-kit/utilities';
+import { Check, GripVertical, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import TaskCard from './TaskCard';
 
 function KanbanColumn({
   column,
   tasks,
+  labelPalette,
   onCreateTask,
   onSelectTask,
+  onToggleComplete,
   onRenameColumn,
   onDeleteColumn,
   canDeleteColumn,
 }) {
-  const { setNodeRef, isOver } = useDroppable({
+  const {
+    attributes: colAttributes,
+    listeners: colListeners,
+    setNodeRef: setColNodeRef,
+    transform: colTransform,
+    transition: colTransition,
+    isDragging: isColDragging,
+  } = useSortable({
+    id: `col-drag:${column._id}`,
+    data: { type: 'column', column },
+  });
+
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `col:${column._id}`,
-    data: { type: 'column', columnId: column._id },
+    data: { type: 'column-drop', columnId: column._id },
   });
 
   const [addingTask, setAddingTask] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [editingCol, setEditingCol] = useState(false);
   const [colTitle, setColTitle] = useState(column.title);
+
+  const colStyle = {
+    transform: CSS.Transform.toString(colTransform),
+    transition: colTransition,
+  };
 
   async function handleAddTask(e) {
     e.preventDefault();
@@ -59,11 +82,17 @@ function KanbanColumn({
 
   return (
     <div
-      className={`flex max-h-[calc(100vh-13.5rem)] w-80 shrink-0 flex-col rounded-2xl border bg-slate-100/90 transition ${
-        isOver ? 'border-indigo-400 bg-indigo-50/60' : 'border-slate-200/90'
+      ref={setColNodeRef}
+      style={colStyle}
+      className={`flex max-h-[calc(100vh-14rem)] w-80 shrink-0 flex-col rounded-2xl border bg-slate-100/90 transition ${
+        isColDragging
+          ? 'border-indigo-400 opacity-50'
+          : isOver
+          ? 'border-indigo-400 bg-indigo-50/60'
+          : 'border-slate-200/90'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 px-3.5 py-3">
+      <div className="flex items-center justify-between gap-2 px-3 py-3">
         {editingCol ? (
           <form
             onSubmit={handleRenameSubmit}
@@ -95,7 +124,16 @@ function KanbanColumn({
           </form>
         ) : (
           <>
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                title="Drag to reorder column"
+                {...colAttributes}
+                {...colListeners}
+                className="cursor-grab rounded p-1 text-slate-400 transition hover:bg-slate-200/80 hover:text-slate-700 active:cursor-grabbing"
+              >
+                <GripVertical className="h-4 w-4" />
+              </button>
               <h3 className="truncate text-sm font-semibold text-slate-800">
                 {column.title}
               </h3>
@@ -132,15 +170,21 @@ function KanbanColumn({
       </div>
 
       <div
-        ref={setNodeRef}
-        className="kanban-scroll flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-3 min-h-16"
+        ref={setDropRef}
+        className="kanban-scroll flex min-h-16 flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-3"
       >
         <SortableContext
           items={tasks.map((t) => t._id)}
           strategy={verticalListSortingStrategy}
         >
           {tasks.map((task) => (
-            <TaskCard key={task._id} task={task} onClick={onSelectTask} />
+            <TaskCard
+              key={task._id}
+              task={task}
+              labelPalette={labelPalette}
+              onClick={onSelectTask}
+              onToggleComplete={onToggleComplete}
+            />
           ))}
         </SortableContext>
 
@@ -198,16 +242,20 @@ function KanbanColumn({
 
 export default function KanbanBoard({
   columns,
+  labelPalette = [],
   tasks,
   allTasks,
   onCreateTask,
   onMoveTask,
   onSelectTask,
+  onToggleComplete,
   onAddColumn,
   onRenameColumn,
   onDeleteColumn,
+  onReorderColumns,
 }) {
   const [activeTask, setActiveTask] = useState(null);
+  const [activeColumn, setActiveColumn] = useState(null);
   const [addingColumn, setAddingColumn] = useState(false);
   const [newColTitle, setNewColTitle] = useState('');
 
@@ -244,24 +292,56 @@ export default function KanbanBoard({
   }, [sortedColumns, tasks]);
 
   function handleDragStart({ active }) {
+    if (active.data.current?.type === 'column') {
+      setActiveColumn(active.data.current.column || null);
+      setActiveTask(null);
+      return;
+    }
     const found = (allTasks || tasks).find((t) => t._id === active.id);
     setActiveTask(found || null);
+    setActiveColumn(null);
   }
 
   function handleDragEnd({ active, over }) {
     setActiveTask(null);
+    setActiveColumn(null);
     if (!over) return;
+
+    const overId = String(over.id);
+
+    if (active.data.current?.type === 'column') {
+      const activeColId = String(active.id).replace(/^col-drag:/, '');
+      let targetColId = null;
+
+      if (overId.startsWith('col-drag:')) {
+        targetColId = overId.replace(/^col-drag:/, '');
+      } else if (overId.startsWith('col:')) {
+        targetColId = overId.replace(/^col:/, '');
+      } else {
+        const overTask = (allTasks || tasks).find((t) => t._id === overId);
+        if (overTask) targetColId = overTask.columnId;
+      }
+
+      if (!targetColId || targetColId === activeColId) return;
+
+      const oldIndex = sortedColumns.findIndex((c) => c._id === activeColId);
+      const newIndex = sortedColumns.findIndex((c) => c._id === targetColId);
+      if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
+
+      const reordered = arrayMove(sortedColumns, oldIndex, newIndex);
+      onReorderColumns?.(reordered.map((c) => c._id));
+      return;
+    }
 
     const taskSource = allTasks || tasks;
     const draggedTask = taskSource.find((t) => t._id === active.id);
     if (!draggedTask) return;
 
-    const overId = String(over.id);
     let targetColumnId;
     let targetPosition;
 
-    if (overId.startsWith('col:')) {
-      targetColumnId = overId.slice(4);
+    if (overId.startsWith('col:') || overId.startsWith('col-drag:')) {
+      targetColumnId = overId.replace(/^col(-drag)?:/, '');
       const targetFullList = taskSource
         .filter(
           (t) => t.columnId === targetColumnId && t._id !== draggedTask._id
@@ -315,21 +395,31 @@ export default function KanbanBoard({
       collisionDetection={closestCorners}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
-      onDragCancel={() => setActiveTask(null)}
+      onDragCancel={() => {
+        setActiveTask(null);
+        setActiveColumn(null);
+      }}
     >
       <div className="kanban-scroll flex items-start gap-5 overflow-x-auto pb-6">
-        {sortedColumns.map((column) => (
-          <KanbanColumn
-            key={column._id}
-            column={column}
-            tasks={tasksByColumn.get(column._id) || []}
-            onCreateTask={onCreateTask}
-            onSelectTask={onSelectTask}
-            onRenameColumn={onRenameColumn}
-            onDeleteColumn={onDeleteColumn}
-            canDeleteColumn={sortedColumns.length > 1}
-          />
-        ))}
+        <SortableContext
+          items={sortedColumns.map((c) => `col-drag:${c._id}`)}
+          strategy={horizontalListSortingStrategy}
+        >
+          {sortedColumns.map((column) => (
+            <KanbanColumn
+              key={column._id}
+              column={column}
+              tasks={tasksByColumn.get(column._id) || []}
+              labelPalette={labelPalette}
+              onCreateTask={onCreateTask}
+              onSelectTask={onSelectTask}
+              onToggleComplete={onToggleComplete}
+              onRenameColumn={onRenameColumn}
+              onDeleteColumn={onDeleteColumn}
+              canDeleteColumn={sortedColumns.length > 1}
+            />
+          ))}
+        </SortableContext>
 
         <div className="w-72 shrink-0">
           {addingColumn ? (
@@ -378,7 +468,15 @@ export default function KanbanBoard({
       </div>
 
       <DragOverlay>
-        {activeTask ? <TaskCard task={activeTask} isOverlay /> : null}
+        {activeTask ? (
+          <TaskCard task={activeTask} labelPalette={labelPalette} isOverlay />
+        ) : activeColumn ? (
+          <div className="w-80 rounded-2xl border border-indigo-400 bg-white px-4 py-3 shadow-xl">
+            <span className="text-sm font-semibold text-slate-900">
+              {activeColumn.title}
+            </span>
+          </div>
+        ) : null}
       </DragOverlay>
     </DndContext>
   );

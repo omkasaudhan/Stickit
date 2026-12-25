@@ -5,8 +5,10 @@ import cookieParser from 'cookie-parser';
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
+import { UPLOADS_DIR } from './middleware/upload.js';
 import authRoutes from './routes/authRoutes.js';
 import commentRoutes from './routes/commentRoutes.js';
+import inviteRoutes from './routes/inviteRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import projectRoutes from './routes/projectRoutes.js';
 import taskRoutes from './routes/taskRoutes.js';
@@ -14,16 +16,23 @@ import taskRoutes from './routes/taskRoutes.js';
 const app = express();
 
 // Security & parsing middleware
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 app.use(
   cors({
     origin: env.clientUrl,
     credentials: true,
   })
 );
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+
+// Uploaded attachments & avatars
+app.use('/uploads', express.static(UPLOADS_DIR));
 
 // Health check endpoint
 app.get('/api/health', (_req, res) => {
@@ -42,6 +51,7 @@ app.use('/api/projects', projectRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/invites', inviteRoutes);
 
 // 404 + Centralized Error Handler (must stay last)
 app.use(notFound);

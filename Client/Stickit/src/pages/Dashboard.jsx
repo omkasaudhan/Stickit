@@ -1,13 +1,16 @@
 import {
+  AlertCircle,
+  CheckCircle2,
   CheckSquare,
   FolderKanban,
+  LayoutTemplate,
   Loader2,
   Plus,
   Search,
   Users,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../api/Axios';
 import Avatar from '../components/Avatar';
@@ -23,11 +26,22 @@ const PROJECT_COLORS = [
   '#7c3aed',
 ];
 
+const FALLBACK_TEMPLATES = [
+  {
+    key: 'default',
+    name: 'Standard Kanban',
+    description: 'Classic four-stage workflow for general team projects.',
+    color: '#4f46e5',
+    columns: ['To Do', 'In Progress', 'Review', 'Done'],
+  },
+];
+
 export default function Dashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
   const [projects, setProjects] = useState([]);
+  const [templates, setTemplates] = useState(FALLBACK_TEMPLATES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -36,6 +50,8 @@ export default function Dashboard() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [color, setColor] = useState(PROJECT_COLORS[0]);
+  const [templateKey, setTemplateKey] = useState('default');
+  const [includeSampleTasks, setIncludeSampleTasks] = useState(true);
   const [userQuery, setUserQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [selectedMembers, setSelectedMembers] = useState([]);
@@ -44,19 +60,24 @@ export default function Dashboard() {
 
   useEffect(() => {
     let active = true;
-    async function fetchProjects() {
-      try {
-        const { data } = await api.get('/projects');
-        if (active) setProjects(data.projects || []);
-      } catch (err) {
+    Promise.all([api.get('/projects'), api.get('/projects/templates')])
+      .then(([projRes, tplRes]) => {
+        if (active) {
+          setProjects(projRes.data.projects || []);
+          if (tplRes.data.templates?.length) {
+            setTemplates(tplRes.data.templates);
+          }
+        }
+      })
+      .catch((err) => {
         if (active) {
           setError(err.response?.data?.message || 'Failed to load projects');
         }
-      } finally {
+      })
+      .finally(() => {
         if (active) setLoading(false);
-      }
-    }
-    fetchProjects();
+      });
+
     return () => {
       active = false;
     };
@@ -85,6 +106,28 @@ export default function Dashboard() {
     };
   }, [userQuery, showCreate]);
 
+  const summary = useMemo(() => {
+    let totalTasks = 0;
+    let completedTasks = 0;
+    let overdueTasks = 0;
+    for (const p of projects) {
+      totalTasks += p.taskCount || 0;
+      completedTasks += p.completedCount || 0;
+      overdueTasks += p.overdueCount || 0;
+    }
+    return {
+      projectCount: projects.length,
+      activeTasks: Math.max(0, totalTasks - completedTasks),
+      completedTasks,
+      overdueTasks,
+    };
+  }, [projects]);
+
+  function selectTemplate(tpl) {
+    setTemplateKey(tpl.key);
+    if (tpl.color) setColor(tpl.color);
+  }
+
   function toggleMember(candidate) {
     setSelectedMembers((prev) =>
       prev.some((m) => m._id === candidate._id)
@@ -103,12 +146,15 @@ export default function Dashboard() {
         title,
         description,
         color,
+        templateKey,
+        includeSampleTasks,
         memberIds: selectedMembers.map((m) => m._id),
       });
       setProjects((prev) => [data.project, ...prev]);
       setShowCreate(false);
       setTitle('');
       setDescription('');
+      setTemplateKey('default');
       setSelectedMembers([]);
       setUserQuery('');
       navigate(`/projects/${data.project._id}`);
@@ -126,13 +172,13 @@ export default function Dashboard() {
       <NavBar />
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
               Your Group Projects
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              Create shared boards, assign tasks, and collaborate in real time.
+              Create shared boards from templates, track progress, and collaborate live.
             </p>
           </div>
 
@@ -145,6 +191,52 @@ export default function Dashboard() {
             New Group Project
           </button>
         </div>
+
+        {/* Summary KPI Strip */}
+        {!loading && projects.length > 0 && (
+          <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <span>Projects</span>
+                <FolderKanban className="h-4 w-4 text-indigo-500" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-slate-900">
+                {summary.projectCount}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <span>Active Tasks</span>
+                <CheckSquare className="h-4 w-4 text-sky-500" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-slate-900">
+                {summary.activeTasks}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <span>Completed</span>
+                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-emerald-600">
+                {summary.completedTasks}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <span>Overdue</span>
+                <AlertCircle className="h-4 w-4 text-rose-500" />
+              </div>
+              <p
+                className={`mt-2 text-2xl font-bold ${
+                  summary.overdueTasks > 0 ? 'text-rose-600' : 'text-slate-900'
+                }`}
+              >
+                {summary.overdueTasks}
+              </p>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
@@ -181,6 +273,9 @@ export default function Dashboard() {
               const myMembership = project.members?.find(
                 (m) => (m.user?._id || m.user) === user?._id
               );
+              const total = project.taskCount || 0;
+              const done = project.completedCount || 0;
+              const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
               return (
                 <Link
@@ -206,6 +301,27 @@ export default function Dashboard() {
                       <p className="mt-2 line-clamp-2 text-sm text-slate-500">
                         {project.description || 'No description added yet.'}
                       </p>
+
+                      {total > 0 && (
+                        <div className="mt-4 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+                            <span>
+                              {done}/{total} completed ({pct}%)
+                            </span>
+                            {(project.overdueCount || 0) > 0 && (
+                              <span className="font-semibold text-rose-600">
+                                {project.overdueCount} overdue
+                              </span>
+                            )}
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-emerald-500 transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -232,7 +348,7 @@ export default function Dashboard() {
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <CheckSquare className="h-3.5 w-3.5" />
-                        {project.taskCount ?? 0}
+                        {total}
                       </span>
                     </div>
                   </div>
@@ -245,7 +361,7 @@ export default function Dashboard() {
 
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">
                 Create Group Project
@@ -266,6 +382,70 @@ export default function Dashboard() {
             )}
 
             <form onSubmit={handleCreateProject} className="space-y-4">
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                  <LayoutTemplate className="h-4 w-4 text-indigo-600" />
+                  Choose Board Template
+                </label>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {templates.map((tpl) => {
+                    const selected = templateKey === tpl.key;
+                    return (
+                      <button
+                        key={tpl.key}
+                        type="button"
+                        onClick={() => selectTemplate(tpl)}
+                        className={`rounded-xl border p-3 text-left transition ${
+                          selected
+                            ? 'border-indigo-500 bg-indigo-50/50 ring-1 ring-indigo-500'
+                            : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: tpl.color }}
+                          />
+                          <span className="text-sm font-semibold text-slate-900">
+                            {tpl.name}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {tpl.description}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {(tpl.columns || []).slice(0, 4).map((c) => (
+                            <span
+                              key={c}
+                              className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 ring-1 ring-slate-200"
+                            >
+                              {c}
+                            </span>
+                          ))}
+                          {(tpl.columns?.length || 0) > 4 && (
+                            <span className="text-[10px] text-slate-400">
+                              +{tpl.columns.length - 4}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {templateKey !== 'default' && (
+                  <label className="mt-2.5 inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={includeSampleTasks}
+                      onChange={(e) => setIncludeSampleTasks(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    Include starter sample cards from template
+                  </label>
+                )}
+              </div>
+
               <div>
                 <label className="mb-1 block text-sm font-medium text-slate-700">
                   Project Title

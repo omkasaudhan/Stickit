@@ -1,8 +1,7 @@
 import http from 'node:http';
-import mongoose from 'mongoose';
 import app from './app.js';
 import { env } from './config/env.js';
-import { connectDB } from './config/db.js';
+import { connectDB, disconnectDB } from './config/db.js';
 import { initSocket } from './sockets/index.js';
 
 async function startServer() {
@@ -21,7 +20,7 @@ async function startServer() {
   const shutdown = async (signal) => {
     console.log(`\n${signal} received. Closing server...`);
     httpServer.close(async () => {
-      await mongoose.connection.close();
+      await disconnectDB();
       console.log('HTTP server and MongoDB connection closed.');
       process.exit(0);
     });

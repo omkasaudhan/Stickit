@@ -3,8 +3,11 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketProvider';
+import AcceptInvite from './pages/AcceptInvite';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
+import MyTasks from './pages/MyTasks';
+import Profile from './pages/Profile';
 import ProjectBoard from './pages/ProjectBoard';
 import Register from './pages/Register';
 
@@ -58,11 +61,28 @@ export default function App() {
                 </PublicOnlyRoute>
               }
             />
+            <Route path="/invite/:token" element={<AcceptInvite />} />
             <Route
               path="/"
               element={
                 <ProtectedRoute>
                   <Dashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/my-tasks"
+              element={
+                <ProtectedRoute>
+                  <MyTasks />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <Profile />
                 </ProtectedRoute>
               }
             />

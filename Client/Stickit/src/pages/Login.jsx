@@ -1,11 +1,15 @@
 import { Kanban, Loader2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectParam = searchParams.get('redirect');
+  const safeRedirect =
+    redirectParam && redirectParam.startsWith('/') ? redirectParam : '/';
 
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
@@ -18,7 +22,7 @@ export default function Login() {
 
     try {
       await login(form);
-      navigate('/');
+      navigate(safeRedirect);
     } catch (err) {
       setError(
         err.response?.data?.message || 'Unable to sign in. Please try again.'
@@ -93,7 +97,11 @@ export default function Login() {
         <p className="mt-6 text-center text-sm text-slate-500">
           Don&apos;t have an account?{' '}
           <Link
-            to="/register"
+            to={
+              redirectParam
+                ? `/register?redirect=${encodeURIComponent(safeRedirect)}`
+                : '/register'
+            }
             className="font-semibold text-indigo-600 hover:text-indigo-700"
           >
             Create one

@@ -4,6 +4,7 @@ import { Comment } from '../models/Comment.js';
 import { Task } from '../models/Task.js';
 import { assertProjectMembership } from '../middleware/projectAccess.js';
 import { getTaskWithAccess } from './taskController.js';
+import { recordActivity } from '../utils/activity.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import {
@@ -109,6 +110,15 @@ export const createComment = asyncHandler(async (req, res) => {
       message: `${req.user.name} commented on "${task.title}"`,
     });
   }
+
+  await recordActivity({
+    io,
+    projectId: project._id,
+    taskId: task._id,
+    actorId: req.user._id,
+    action: 'comment.added',
+    summary: `${req.user.name} commented on "${task.title}"`,
+  });
 
   res.status(201).json({ comment: populated, commentCount });
 });

@@ -21,6 +21,12 @@ export function errorHandler(err, _req, res, _next) {
     message = Object.values(err.errors)
       .map((e) => e.message)
       .join(', ');
+  } else if (err.name === 'MulterError') {
+    statusCode = 400;
+    message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'Uploaded file exceeds maximum allowed size'
+        : err.message;
   }
 
   res.status(statusCode).json({
