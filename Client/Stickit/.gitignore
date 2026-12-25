@@ -7,6 +7,11 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+Default users
+alex@stickit.dev / Password123!
+maya@stickit.dev / Password123!
+sam@stickit.dev / Password123!
+
 node_modules
 dist
 dist-ssr
